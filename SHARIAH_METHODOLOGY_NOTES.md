@@ -15,7 +15,78 @@ plain-language layer above both.
 
 ---
 
-## 1. What "estimated" vs. "reported" means for a given verdict
+## 1. Which version of AAOIFI Standard 21 does this engine follow?
+
+AAOIFI Standard No. 21 originally screened a stock on five effective
+dimensions:
+
+1. **Business activity** (qualitative) — the company's core business must
+   not be in a prohibited sector.
+2. **Debt ratio** — interest-bearing debt ≤ 30% of market capitalization.
+3. **Liquidity ratio** — interest-bearing deposits/securities ≤ 30% of
+   market capitalization.
+4. **Non-permissible income ratio** — non-compliant income ≤ 5% of total
+   income (the basis for dividend purification, but originally also a
+   pass/fail gate in its own right).
+5. **Tangible-asset minimum (tradability)** — a floor on illiquid/tangible
+   assets, below which AAOIFI treats the shares as tradable only at par
+   value, not market price.
+
+AAOIFI's later **Standard 59 (Sale of Debt)** formally **removed the
+tangible-asset/tradability minimum** from the screening criteria. The
+stated reasoning: this requirement structurally disadvantaged
+service-sector companies that hold few tangible assets by the nature of
+their business model (software, consulting, asset-light services), not
+because of any actual impropriety in how they operate. A company can be
+fully halal in its business activity and financial ratios while simply
+not owning much physical property, plant, or equipment — Standard 59
+treats penalizing that as an artifact of the filter's design, not a
+meaningful Shariah signal.
+
+**Ghirbal Engine deliberately follows the PRE-Standard-59 version of
+AAOIFI on this specific point** — it keeps the tradability filter rather
+than dropping it. The reasoning: the tangible-asset requirement remains a
+meaningful, conservative safeguard against a stock functioning as a pure
+cash/receivables instrument in substance, and dropping it would make this
+engine less rigorous than several competing screeners' stated
+methodology — being at least as conservative as existing tools was an
+explicit goal of this project. This is a deliberate choice to keep an
+older, stricter AAOIFI position, not an oversight or a failure to track
+AAOIFI's current text.
+
+**Two additional decisions surfaced alongside this one:**
+
+**(a) Missing: a quantitative non-permissible-income ratio gate.** The
+engine currently uses non-compliant income only to compute the dividend
+purification percentage — it does **not** also apply the ≤5%-of-total-income
+threshold as its own pass/fail filter, even though this ratio is present as
+a screening gate in **both** the original and the current AAOIFI Standard
+21. This is a real gap, not a stylistic simplification, and is flagged here
+as a **required addition, not yet implemented**. Until this lands, no
+user-facing copy for this project should claim full AAOIFI Standard 21
+compliance — the engine currently implements four of AAOIFI's five original
+screening dimensions as pass/fail gates, plus purification math that uses
+the fifth ratio without gating on it.
+
+**(b) The Receivables Ratio filter is not, and never was, part of AAOIFI
+Standard 21 in any version.** It is adapted from the **MSCI Islamic Index
+Series** methodology, which includes its own accounts-receivable-plus-cash
+ratio as part of its screening criteria. The engine keeps this filter — it
+is a reasonable additional safeguard — but it should be labeled honestly as
+**"Receivables Ratio (MSCI-derived, not AAOIFI)"** rather than implied as
+an AAOIFI-native criterion. Presenting it as AAOIFI without qualification
+would misrepresent which standard actually requires it.
+
+**A note on sourcing:** this synthesis is based on secondary academic and
+industry sources describing AAOIFI Standard 21 and Standard 59, not the
+primary AAOIFI standard text itself (which is paywalled/access-restricted).
+This is exactly the kind of claim that should be verified against the
+primary AAOIFI text, or by a Shariah reviewer with direct access to it,
+before being treated as final — see Section 5 below.
+
+---
+
+## 2. What "estimated" vs. "reported" means for a given verdict
 
 For every stock this engine screens, one of the inputs is **non-compliant
 income** — mainly interest income — which must be identified so that the
@@ -46,7 +117,7 @@ whether the tool's verdicts are trustworthy should weight Tier 1 results
 differently from Tier 2/3 ones, and should know which tier produced any
 given verdict before relying on it for a real purification decision.
 
-## 2. Why a conservative-leaning estimate, and the reasoning behind that direction
+## 3. Why a conservative-leaning estimate, and the reasoning behind that direction
 
 When the engine must estimate rather than use a reported figure, it is
 deliberately designed to **round toward treating more income as
@@ -74,7 +145,7 @@ free to challenge whether this is the right default, or whether a different
 convention (e.g., flagging for manual review more aggressively rather than
 estimating at all) would be more appropriate for a given use case.
 
-## 3. Explicitly named gaps NOT covered by the current estimate
+## 4. Explicitly named gaps NOT covered by the current estimate
 
 The engine's non-compliant-income estimation currently only accounts for
 interest/investment income visible through the specific data sources and
@@ -115,13 +186,13 @@ related-party lending, should treat the automated non-compliant-income
 figure as incomplete for that company and seek the underlying filing detail
 directly.
 
-## 4. Invitation for scholarly review
+## 5. Invitation for scholarly review
 
 This document exists specifically to invite correction. The choices
 described above — what counts as "conservative," whether overestimation is
 in fact the right default in every case, whether the four-tier system
 represents a reasonable line between "estimate" and "flag as unknown," and
-whether the named gaps in Section 3 are the right ones to prioritize
+whether the named gaps in Section 4 are the right ones to prioritize
 closing first — were made by someone building the software, not by a
 Shariah scholar reviewing it.
 

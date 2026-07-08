@@ -7,6 +7,56 @@ for what's already settled. Newest entries at the top.
 
 ---
 
+## 2026-07-08 — AAOIFI Standard 21 was amended by Standard 59; three resulting decisions
+
+**Discovery.** Research into how AAOIFI Standard No. 21 has evolved found
+that AAOIFI's later **Standard 59 (Sale of Debt)** formally removed the
+tangible-asset/tradability minimum from Standard 21's screening criteria —
+specifically because it structurally disadvantaged asset-light
+service-sector companies (software, consulting) for reasons unrelated to
+actual Shariah impropriety. Ghirbal Engine currently implements the
+pre-Standard-59 version of AAOIFI, including the tradability filter, and
+had not previously documented this as a deliberate version choice rather
+than an oversight.
+
+**How this was found.** Two independent AI-generated research summaries on
+AAOIFI Standard 21's history were produced and cross-referenced against
+each other, then checked against primary/academic secondary sources
+directly. **Neither AI summary alone was reliable**: both independently
+cited AAOIFI's tradability threshold as **33.33%**, which multiple
+cross-referenced sources contradict — AAOIFI itself uses **30%**; 33.33%
+is the figure actually associated with MSCI/DJIM/FTSE-style conventions
+(consistent with the standard-divergence table already in
+`ENGINE_DOCUMENTATION.md` Section 3). This is a concrete example of why
+this project treats AI-sourced research as a starting point requiring
+independent verification, not a citable conclusion on its own — a wrong
+threshold silently believed correct would have been a real methodology
+error baked into a "Shariah compliance" claim.
+
+**Three resulting decisions:**
+
+1. **Keep the tradability filter, documented as a deliberate
+   pre-Standard-59 choice** — not dropped to match AAOIFI's current text.
+   Full reasoning in `SHARIAH_METHODOLOGY_NOTES.md` Section 1.
+2. **Add a missing non-permissible-income ratio gate (≤5% of total
+   income) as a required fix, not yet implemented.** This ratio exists as
+   a pass/fail screening dimension in both the original and current AAOIFI
+   Standard 21; the engine currently only uses it for purification math,
+   not as its own gate. No user-facing copy should claim full AAOIFI
+   Standard 21 compliance until this lands.
+3. **Keep the Receivables Ratio filter, but relabel it honestly as
+   "Receivables Ratio (MSCI-derived, not AAOIFI)."** It was never part of
+   AAOIFI Standard 21 in any version — it's adapted from MSCI's Islamic
+   Index Series methodology.
+
+This entry is documentation-only (`SHARIAH_METHODOLOGY_NOTES.md`,
+`ENGINE_DOCUMENTATION.md`); `screener.py` and `edgar_fetcher.py` are
+unchanged. Decision 2 (the income-ratio gate) and the relabeling in
+decision 3 still need implementation — tracked here so they aren't lost
+before that work happens.
+
+---
+
 ## 2026-07-08 — Split NOT_APPLICABLE from INSUFFICIENT_DATA in filter results
 
 The sector-profile fix (see "Sector, not just Shariah standard..." below)

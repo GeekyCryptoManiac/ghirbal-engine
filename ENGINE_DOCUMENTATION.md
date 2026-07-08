@@ -13,18 +13,23 @@ does, and what changes are needed rather than re-deriving it from scratch.
 
 ## 1. What exists right now
 
-`screener.py` implements **one** screening methodology — AAOIFI Shariah
-Standard No. 21 — as five binary pass/fail filters plus one continuous
-purification percentage:
+`screener.py` implements **one** screening methodology — primarily AAOIFI
+Shariah Standard No. 21, with one filter adapted from a different standard
+— as five binary pass/fail filters plus one continuous purification
+percentage. **The provenance of each filter is not uniformly AAOIFI** — see
+[SHARIAH_METHODOLOGY_NOTES.md](SHARIAH_METHODOLOGY_NOTES.md) Section 1 for
+the full detail behind the notes below, including why this engine follows
+a *pre*-Standard-59 version of AAOIFI on tradability, and why the
+non-permissible-income ratio isn't yet a real pass/fail gate.
 
-| Filter | Formula | Threshold used |
-|---|---|---|
-| Business activity | qualitative + incidental revenue % | prohibited revenue < 5% |
-| Debt ratio | interest-bearing debt / market cap | ≤ 30% |
-| Liquidity ratio | (cash + interest-bearing securities) / market cap | ≤ 30% |
-| Receivables ratio | accounts receivable / market cap | ≤ 30% |
-| Tradability | illiquid/tangible assets / total assets | ≥ 30% |
-| *(not a filter)* Purification | non-compliant income / total revenue | applied to dividend, always |
+| Filter | Formula | Threshold used | Provenance |
+|---|---|---|---|
+| Business activity | qualitative + incidental revenue % | prohibited revenue < 5% | AAOIFI |
+| Debt ratio | interest-bearing debt / market cap | ≤ 30% | AAOIFI |
+| Liquidity ratio | (cash + interest-bearing securities) / market cap | ≤ 30% | AAOIFI |
+| Receivables ratio | accounts receivable / market cap | ≤ 30% | MSCI, relabeled — not an AAOIFI filter |
+| Tradability | illiquid/tangible assets / total assets | ≥ 30% | AAOIFI, pre-SS59 (removed by Standard 59; kept here deliberately) |
+| *(not a filter)* Purification | non-compliant income / total revenue | applied to dividend, always | AAOIFI — not yet implemented as a quantitative pass/fail gate (required addition, see decision log) |
 
 A stock fails outright if **any single filter** fails — there's no weighting
 or averaging. This is intentional and matches how AAOIFI-based screeners
