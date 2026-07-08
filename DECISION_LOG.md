@@ -7,6 +7,92 @@ for what's already settled. Newest entries at the top.
 
 ---
 
+## 2026-07-08 — Split NOT_APPLICABLE from INSUFFICIENT_DATA in filter results
+
+The sector-profile fix (see "Sector, not just Shariah standard..." below)
+marked a bank's Receivables Ratio as `INSUFFICIENT_DATA` rather than a
+silent 0.00% pass. That was an improvement, but it shared a single status
+with genuine data-fetch failures, and `screen_stock()`'s verdict-priority
+logic checked that shared status *before* checking for outright `FAIL`s.
+The result: JPM, which fails Business Activity and Liquidity Ratio
+outright — a clear, decisive double-failure — showed an overall verdict of
+`QUESTIONABLE` instead of `NON_COMPLIANT`, because its receivables
+not-applicable status accidentally outranked its two real failures. This
+was a genuine correctness bug, not just a display nuance: a screening tool
+softening a bank's non-compliance into "needs manual review" is the wrong
+direction to be wrong in.
+
+Fixed by splitting `FilterResult` into two distinct statuses:
+`NOT_APPLICABLE` (the filter structurally doesn't apply to this company's
+sector — excluded entirely from verdict aggregation, never a pass, fail, or
+reason for caution) and `INSUFFICIENT_DATA` (the filter genuinely applies,
+but the data couldn't be fetched — still a real basis for `QUESTIONABLE`).
+Verdict aggregation in `screen_stock()` now excludes `NOT_APPLICABLE`
+filters before checking for `FAIL`, so a confirmed failure among the
+filters that actually apply always wins regardless of what's inapplicable
+elsewhere.
+
+---
+
+## 2026-07-08 — Sector, not just Shariah standard, drives tag/denominator structure
+
+**Context.** The first end-to-end `run_screen.py` run for JPM produced a
+nonsensical purification figure: 105.97% of dividend income, over 100%. The
+root cause traced to `total_revenue`: the `Revenues` XBRL tag resolves for
+JPM to $182,447M, which is confirmed against JPM's actual 10-K Consolidated
+Statement of Income to be **"Total net revenue"** — Noninterest revenue
+plus *net* interest income, i.e. already netted against JPM's own $97,898M
+interest expense. Meanwhile `non_compliant_income` (`InterestIncomeOperating`,
+correctly gross per the earlier tag audit) is JPM's *gross*, pre-netting
+"Total interest income" figure ($193,341M). Dividing a gross numerator by a
+net-of-expense denominator is why the ratio broke 100%. Separately, JPM's
+Receivables Ratio was silently "passing" at 0.00% because
+`accounts_receivable` has no equivalent tag for banks and was defaulting to
+0.0 like every other missing field — a false compliance signal on that
+filter specifically.
+
+**The broader realization.** This is not a one-off JPM quirk. It's a second,
+independent axis of variation the engine needs to track, distinct from the
+standard-level denominator divergence already documented in
+`ENGINE_DOCUMENTATION.md` (AAOIFI/DJIM using market cap vs. MSCI/Malaysia's
+SAC using total assets — a difference in *which standard* is applied).
+This one is about *which sector* a company is in, regardless of which
+standard's thresholds are used: a bank's financial statements simply don't
+carry a single "gross total revenue" line or a receivables-ratio-equivalent
+concept the way a non-financial's do. Any Shariah standard applied to a bank
+will hit the same tag/denominator mismatches AAOIFI did here.
+
+**Decision.** Introduce a minimal `SECTOR_PROFILES` concept in
+`edgar_fetcher.py`, selected via the company's SIC code (fetched from SEC's
+submissions endpoint, `get_sic_code()`). Two profiles exist so far:
+`"default"` (unchanged behavior for non-financials) and
+`"depository_institution"` (matches SIC 6021/6022/6029/6035/6036, verified
+against SEC's official SIC reference rather than assumed). The depository
+profile reconstructs a true gross revenue figure by summing
+`NoninterestIncome` + `InterestIncomeOperating` (verified against JPM's
+actual face financials), and marks `accounts_receivable` as structurally
+`not_applicable` rather than silently defaulting it to 0.0 or `None`
+unflagged.
+
+**Deliberately left open, not decided here:** whether AAOIFI's receivables
+ratio filter should apply to depository institutions at all, or needs its
+own bank-specific replacement filter entirely — this may be a fiqh question
+as much as a data-availability one, and is flagged in
+[DATA_PROVENANCE.md](DATA_PROVENANCE.md) for scholarly input rather than
+resolved unilaterally in code.
+
+**Architectural implication for later phases.** `SectorProfile` should be
+tracked as a second, independent axis alongside the `StandardProfile`
+concept already planned for Phase 6 (`ENGINE_DOCUMENTATION.md` Section 4).
+The two compose rather than substitute for each other: a bank screened
+under AAOIFI needs the sector fix described here; a bank screened under
+MSCI will need the *same* sector fix layered on top of MSCI's different
+threshold/denominator choices. Future contributors extending either axis
+should be aware the other one exists, so this doesn't get rediscovered by
+accident the way this session found it.
+
+---
+
 ## 2026-07-08 — Tiered non-compliant-income estimation
 
 **Context.** While validating `edgar_fetcher.py` against real SEC EDGAR data

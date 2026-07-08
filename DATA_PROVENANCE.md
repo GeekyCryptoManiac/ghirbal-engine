@@ -21,6 +21,17 @@ the reasoning behind how the engine handles this uncertainty.
   narrower breakdown is available.
 - **Tier 4** — insufficient data; no reasonable estimate attempted.
 
+**A note on "not yet audited" below:** that status is about *tag-mapping
+accuracy* — whether the right XBRL concept is being pulled for a given
+field — and is distinct from a separate systemic bug (now fixed, see
+[DECISION_LOG.md](DECISION_LOG.md)) where `build_financial_data()` used to
+silently convert *any* missing field to `0.0`, indistinguishable from a
+real reported zero. That masking is fixed project-wide as of this writing
+for every field in `FinancialData` — "not yet audited" fields below may
+still have the *wrong* tag, but a genuinely missing value will now
+correctly surface as `INSUFFICIENT_DATA` in the screening output rather
+than a silent false `0.0`.
+
 ---
 
 ## `shares_outstanding`
@@ -104,9 +115,36 @@ pass.
 
 ## `accounts_receivable`
 
-**Status: not yet audited.** Current `CONCEPT_MAP` fallback list:
-`AccountsReceivableNetCurrent`, `ReceivablesNetCurrent`. No verification
-pass run yet.
+**Status: not yet audited for non-financials.** Current `CONCEPT_MAP`
+fallback list: `AccountsReceivableNetCurrent`, `ReceivablesNetCurrent`. No
+verification pass run yet for AAPL/MSFT specifically.
+
+**Depository institutions (banks): explicitly `not_applicable`, by design.**
+Banks don't report `AccountsReceivableNetCurrent`/`ReceivablesNetCurrent`
+the way non-financials do — there's no equivalent concept in the same
+sense. Rather than let this surface as a silent `None` (which previously
+caused `illiquid_assets` to be slightly overstated for JPM, and caused the
+Receivables Ratio *screening filter* to silently show a false 0.00% pass),
+the `depository_institution` sector profile (see
+[DECISION_LOG.md](DECISION_LOG.md) "Sector, not just Shariah standard...")
+now marks this field `not_applicable` explicitly, and the Receivables Ratio
+filter reports `INSUFFICIENT_DATA` with a clear explanation rather than a
+false pass or a silent zero.
+
+**Open question, deliberately not answered here:** does AAOIFI's
+receivables ratio filter meaningfully apply to depository institutions at
+all? Non-financials use this ratio as a liquidity/quality-of-assets proxy;
+banks' balance sheets are structured entirely differently (loans and
+deposits, not trade receivables), so it's unclear whether "not applicable"
+is the right permanent answer or whether banks need an entirely different,
+bank-specific filter in this ratio's place. This may be as much a fiqh
+question (does AAOIFI standard No. 21 intend this filter to apply to banks,
+given banks are excluded from compliance on business-activity grounds
+anyway?) as a data-availability one. Surfaced here for scholarly input, not
+resolved unilaterally in code.
+
+**Still pending:** a dedicated audit pass for non-financials (AAPL, MSFT),
+alongside `total_debt` below.
 
 ## `total_assets`
 
@@ -128,8 +166,21 @@ confirmed.
 
 ## `total_revenue`
 
-**Status: not yet audited.** Current `CONCEPT_MAP` fallback list:
-`RevenueFromContractWithCustomerExcludingAssessedTax`, `Revenues`,
-`SalesRevenueNet`. No verification pass run yet. Likely lower-risk than
-`non_compliant_income` given revenue reporting is generally more
-standardized than income-statement subcomponents, but not yet confirmed.
+**Status: not yet audited for non-financials** (AAPL, MSFT). Current
+`CONCEPT_MAP` fallback list: `RevenueFromContractWithCustomerExcludingAssessedTax`,
+`Revenues`, `SalesRevenueNet`. Likely lower-risk than `non_compliant_income`
+for non-financials given revenue reporting is generally more standardized
+than income-statement subcomponents, but not yet confirmed.
+
+**Depository institutions (banks): confirmed broken, now fixed via sector
+profile.** JPM's `Revenues` tag resolves to $182,447M, verified against
+JPM's actual 10-K Consolidated Statement of Income to be **"Total net
+revenue"** — already netted against JPM's own interest expense. This was
+being divided into `non_compliant_income` (a *gross*, pre-netting figure),
+producing a purification percentage over 100%. The `depository_institution`
+sector profile now reconstructs a true gross revenue figure instead:
+`NoninterestIncome` ($87,004M FY2025, verified == "Noninterest revenue")
+`+ InterestIncomeOperating` ($193,341M FY2025, verified == "Total interest
+income") `= $280,345M`. See
+[DECISION_LOG.md](DECISION_LOG.md) "Sector, not just Shariah standard..."
+for the full reasoning.

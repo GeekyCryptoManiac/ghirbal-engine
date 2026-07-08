@@ -58,5 +58,5 @@ def fetch_market_data(ticker: str) -> dict:
 
 if __name__ == "__main__":
     # Smoke test -- requires real network access to Yahoo Finance.
-    for ticker in ["AAPL", "JPM"]:
+    for ticker in ["AAPL", "MSFT", "JPM"]:
         print(ticker, fetch_market_data(ticker))
