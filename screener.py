@@ -3,16 +3,21 @@ halal_engine.screener
 ======================
 Core AAOIFI Shariah Standard No. 21 compliance screening engine.
 
-Implements the five screening filters (not the commonly-cited three):
-  1. Business Activity Screen
-  2. Debt Ratio Screen
-  3. Liquidity Ratio Screen (cash + interest-bearing securities)
-  4. Receivables Ratio Screen
-  5. Tradability Screen (illiquid / tangible asset requirement)
+Implements six screening filters (not all of them AAOIFI-native -- see
+SHARIAH_METHODOLOGY_NOTES.md Section 1 for per-filter provenance):
+  1. Business Activity Screen (AAOIFI)
+  2. Debt Ratio Screen (AAOIFI)
+  3. Liquidity Ratio Screen (cash + interest-bearing securities) (AAOIFI)
+  4. Receivables Ratio Screen (MSCI-derived, not AAOIFI)
+  5. Tradability Screen (illiquid / tangible asset requirement) (AAOIFI, pre-Standard-59)
+  6. Non-Permissible Income Ratio Screen (AAOIFI) -- non-compliant income
+     / total revenue must be <=5%; this is the same ratio the dividend
+     purification calculation below uses, now also gated as a pass/fail
+     filter rather than only feeding purification math.
 
 Plus the mandatory dividend purification (tazkiyah) calculation, which is
 an obligation on the shareholder regardless of overall compliance verdict
-(a company can pass all five filters and still require partial dividend
+(a company can pass every filter and still require partial dividend
 purification, because "compliant" means minor/incidental non-compliant
 income, not zero).
 
@@ -44,6 +49,7 @@ class FilterResult(str, Enum):
     FAIL = "FAIL"
     INSUFFICIENT_DATA = "INSUFFICIENT_DATA"   # filter applies, but required data couldn't be fetched -- a real basis for QUESTIONABLE
     NOT_APPLICABLE = "NOT_APPLICABLE"         # filter structurally doesn't apply to this company's sector -- excluded entirely from verdict aggregation, never a basis for QUESTIONABLE on its own
+    LOW_CONFIDENCE = "LOW_CONFIDENCE"         # data exists and a ratio was computed, but it rests on an ESTIMATED (not reported) figure landing close enough to the threshold that the estimate's margin of error could flip the result -- a real basis for QUESTIONABLE, distinct from INSUFFICIENT_DATA (which means no figure at all)
 
 
 # Prohibited/non-compliant primary business sectors under AAOIFI Standard 21.
@@ -182,12 +188,16 @@ class HalalScreener:
         receivables_ratio_threshold: float = 0.30,
         tradability_threshold: float = 0.30,   # illiquid assets / total assets, min required
         business_activity_threshold: float = 0.05,
+        income_ratio_threshold: float = 0.05,           # AAOIFI non-permissible income ratio gate
+        income_ratio_confidence_band: float = 0.02,     # +/- around the threshold; see SHARIAH_METHODOLOGY_NOTES.md for why this is symmetric and provisional
     ):
         self.debt_ratio_threshold = debt_ratio_threshold
         self.liquidity_ratio_threshold = liquidity_ratio_threshold
         self.receivables_ratio_threshold = receivables_ratio_threshold
         self.tradability_threshold = tradability_threshold
         self.business_activity_threshold = business_activity_threshold
+        self.income_ratio_threshold = income_ratio_threshold
+        self.income_ratio_confidence_band = income_ratio_confidence_band
 
     def screen_stock(
         self,
@@ -271,30 +281,75 @@ class HalalScreener:
                 "AAOIFI requires trading at par value, not market price, below this threshold.",
             ))
 
+        # --- Filter 6: Non-Permissible Income Ratio (AAOIFI) -----------
+        # Same ratio the purification calculation below uses -- computed
+        # once here and reused, so the filter's displayed value and the
+        # purification percentage can never silently diverge.
+        income_ratio = self._safe_div(financial_data.non_compliant_income, financial_data.total_revenue)
+        is_estimated = financial_data.non_compliant_income_source == "estimated"
+        band_lo = self.income_ratio_threshold - self.income_ratio_confidence_band
+        band_hi = self.income_ratio_threshold + self.income_ratio_confidence_band
+
+        if income_ratio is None:
+            # Distinct from LOW_CONFIDENCE below: this means no figure at
+            # all (e.g. Tier 4 insufficient_data upstream), not an estimated
+            # figure landing near the threshold.
+            filters.append(FilterOutcome(
+                "Non-Permissible Income Ratio", FilterResult.INSUFFICIENT_DATA, None,
+                self.income_ratio_threshold,
+                "Missing data for non-compliant income / total revenue.",
+            ))
+        elif is_estimated and band_lo <= income_ratio <= band_hi:
+            filters.append(FilterOutcome(
+                "Non-Permissible Income Ratio", FilterResult.LOW_CONFIDENCE, income_ratio,
+                self.income_ratio_threshold,
+                f"non-compliant income / total revenue = {income_ratio:.2%}, within the "
+                f"{band_lo:.0%}-{band_hi:.0%} band around the {self.income_ratio_threshold:.0%} "
+                "threshold. This figure is ESTIMATED, not reported, and close enough to the "
+                "threshold that the estimate's margin of error could plausibly move the true "
+                "value across it in either direction -- verify against the company's actual "
+                "financial disclosures before relying on this result.",
+            ))
+        else:
+            result = FilterResult.PASS if income_ratio <= self.income_ratio_threshold else FilterResult.FAIL
+            detail = (f"non-compliant income / total revenue = {income_ratio:.2%} "
+                      f"(threshold: <= {self.income_ratio_threshold:.0%})")
+            if is_estimated:
+                detail += (" [Figure is ESTIMATED, but outside the low-confidence band -- "
+                           "result treated as confident.]")
+            filters.append(FilterOutcome(
+                "Non-Permissible Income Ratio", result, income_ratio, self.income_ratio_threshold, detail,
+            ))
+
         # --- Overall verdict ---------------------------------------------
         # NOT_APPLICABLE filters are excluded entirely from aggregation --
         # a bank missing a receivables ratio it was never supposed to have
         # isn't uncertain, it's just filtered on the criteria that do apply
         # to it. A confirmed FAIL among the applicable filters always wins,
-        # regardless of INSUFFICIENT_DATA elsewhere -- a company that's
-        # decisively non-compliant on one filter doesn't become merely
-        # "questionable" because a different, unrelated filter's data is
-        # missing. QUESTIONABLE is reserved for: nothing has failed, but at
-        # least one applicable filter's data genuinely couldn't be fetched.
+        # regardless of INSUFFICIENT_DATA/LOW_CONFIDENCE elsewhere -- a
+        # company that's decisively non-compliant on one filter doesn't
+        # become merely "questionable" because a different, unrelated
+        # filter's data is missing or its estimate is uncertain.
+        # QUESTIONABLE is reserved for: nothing has failed, but at least
+        # one applicable filter's data genuinely couldn't be fetched, or
+        # rests on a low-confidence estimate near its threshold.
         applicable = [f for f in filters if f.result != FilterResult.NOT_APPLICABLE]
+        uncertain_statuses = (FilterResult.INSUFFICIENT_DATA, FilterResult.LOW_CONFIDENCE)
         if any(f.result == FilterResult.FAIL for f in applicable):
             verdict = Verdict.NON_COMPLIANT
             failed = [f.name for f in applicable if f.result == FilterResult.FAIL]
             summary = f"Fails: {', '.join(failed)}."
-        elif any(f.result == FilterResult.INSUFFICIENT_DATA for f in applicable):
+        elif any(f.result in uncertain_statuses for f in applicable):
             verdict = Verdict.QUESTIONABLE
-            summary = "Insufficient data to reach a confident verdict — flagged for manual review."
+            uncertain = [f.name for f in applicable if f.result in uncertain_statuses]
+            summary = f"Insufficient data or low-confidence estimate for: {', '.join(uncertain)} — flagged for manual review."
         else:
             verdict = Verdict.COMPLIANT
-            summary = "Passes all five AAOIFI screening filters."
+            summary = "Passes all six screening filters (see ENGINE_DOCUMENTATION.md for per-filter AAOIFI/MSCI provenance)."
 
         # --- Dividend purification (mandatory regardless of verdict) -----
-        purification_pct = self._safe_div(financial_data.non_compliant_income, financial_data.total_revenue)
+        # Reuses income_ratio computed above -- same formula, same value.
+        purification_pct = income_ratio
         purification_amount = (
             purification_pct * financial_data.annual_dividend_per_share
             if purification_pct is not None else None

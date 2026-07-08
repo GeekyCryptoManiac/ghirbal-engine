@@ -56,17 +56,49 @@ AAOIFI's current text.
 
 **Two additional decisions surfaced alongside this one:**
 
-**(a) Missing: a quantitative non-permissible-income ratio gate.** The
-engine currently uses non-compliant income only to compute the dividend
-purification percentage — it does **not** also apply the ≤5%-of-total-income
-threshold as its own pass/fail filter, even though this ratio is present as
-a screening gate in **both** the original and the current AAOIFI Standard
-21. This is a real gap, not a stylistic simplification, and is flagged here
-as a **required addition, not yet implemented**. Until this lands, no
-user-facing copy for this project should claim full AAOIFI Standard 21
-compliance — the engine currently implements four of AAOIFI's five original
-screening dimensions as pass/fail gates, plus purification math that uses
-the fifth ratio without gating on it.
+**(a) Non-permissible-income ratio gate — now implemented, with
+confidence-aware handling for estimated figures.** The engine now applies
+the ≤5%-of-total-income threshold as its own pass/fail filter
+("Non-Permissible Income Ratio"), not only as an input to the dividend
+purification percentage — this ratio is present as a screening gate in
+**both** the original and the current AAOIFI Standard 21, and its earlier
+absence as a real gate was a genuine gap, not a stylistic choice.
+
+Because this ratio's numerator (non-compliant income) is sometimes a
+**reported** figure and sometimes an **estimated** one (see Section 2), the
+filter treats the two differently near the threshold:
+
+- **Reported figures are evaluated at face value** — PASS (≤5%) or FAIL
+  (>5%), regardless of how close to 5% the value lands. A company's own
+  filed figure isn't second-guessed just because it's near a round number.
+- **Estimated figures get a symmetric ±2-point confidence band around the
+  5% threshold (3%–7%).** Inside that band, the filter returns
+  **LOW_CONFIDENCE** rather than a confident PASS or FAIL, and the overall
+  verdict becomes QUESTIONABLE (unless something else independently fails
+  outright). Outside the band — comfortably below 3% or above 7% — an
+  estimated figure can still produce a confident PASS or FAIL; only the
+  near-threshold zone is treated as genuinely uncertain.
+
+**Why symmetric, and why on both sides of the threshold:** an estimate's
+margin of error doesn't know which direction the truth actually lies in.
+A ratio estimated at 4% could really be 2% (comfortably compliant) or 6%
+(non-compliant) — the uncertainty cuts both ways, so the engine can't
+confidently assert either a false PASS just below the line or a false FAIL
+just above it. Symmetric bands around the threshold, rather than only
+flagging uncertainty on the "might actually fail" side, reflect that the
+estimate itself isn't precise in either direction, not just conservative in
+one direction (contrast this with the *conservative-direction* principle in
+Section 3, which applies to how the estimate is initially computed, not to
+how confidently a computed value should be trusted afterward).
+
+**This ±2-point band is a provisional starting value, not a rigorously
+derived one.** It has not been calibrated against how far a real Tier 2
+securities-based estimate actually tends to diverge from a company's
+subsequently reported figure, because too few companies currently have
+both an estimated and a reported figure to compare directly (see
+`DATA_PROVENANCE.md`). It should be revisited — tightened or widened — once
+enough estimated-vs-reported pairs exist to check empirically whether ±2
+points is too generous, too narrow, or roughly right.
 
 **(b) The Receivables Ratio filter is not, and never was, part of AAOIFI
 Standard 21 in any version.** It is adapted from the **MSCI Islamic Index

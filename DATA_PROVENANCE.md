@@ -89,35 +89,117 @@ tiered estimation system was adopted instead of one universal tag list).
   recency. It also blends non-interest items (FX remeasurement, equity-method
   gains/losses, etc.), making it noisier even where it is current.
 
+**Confidence band around the 5% Non-Permissible Income Ratio threshold
+(estimated figures only):** since this field's Tier 2/3 estimates carry
+more uncertainty than a reported figure, the screening filter that gates
+on `non_compliant_income / total_revenue` (see
+[SHARIAH_METHODOLOGY_NOTES.md](SHARIAH_METHODOLOGY_NOTES.md) Section 1)
+treats a computed ratio between **3%–7%** (a symmetric ±2 points around
+the 5% threshold) as `LOW_CONFIDENCE` rather than a confident PASS/FAIL,
+specifically when the figure came from an estimate rather than a reported
+number. Reported figures are never subject to this band — they're
+evaluated at face value regardless of proximity to 5%.
+
+**This ±2-point width is a provisional starting value, not empirically
+derived.** It hasn't been calibrated against actual estimate-vs-reported
+divergence, because too few companies currently have *both* an estimated
+figure (from a prior period, say) and a subsequently reported one to
+compare directly — AAPL is presently the only company in this project's
+research where the estimation path has even been exercised. Once more
+companies pass through Tier 2/3 estimation, or once a company's estimated
+figure can be checked against a later reported one for the same fiscal
+year, this band should be revisited: it may be too generous (masking real
+estimate error) or too narrow (flagging LOW_CONFIDENCE more often than the
+estimate's true precision warrants).
+
 ---
 
 ## `total_debt`
 
-**Status: not yet audited.** Current `CONCEPT_MAP` fallback list:
-`LongTermDebtNoncurrent`, `LongTermDebt`, `DebtCurrent`,
-`ShortTermBorrowings`, `LongTermDebtCurrent`. No dedicated cross-company
-verification pass has been run on this field yet — placeholder pending the
-same tiered audit applied to `shares_outstanding` and
-`non_compliant_income`.
+**Status: fixed for AAPL/MSFT — was silently capturing only non-current
+long-term debt.** The original `CONCEPT_MAP` treated its 5-tag list as a
+*fallback* (first match wins), so for both companies the first hit
+(`LongTermDebtNoncurrent`) short-circuited the rest — commercial paper and
+the current portion of long-term debt were silently dropped, understating
+total debt.
+
+| Company | Tags summed | Tier | Verified against | Notes |
+|---|---|---|---|---|
+| AAPL | `LongTermDebtNoncurrent` ($78,328M) + `LongTermDebtCurrent` ($12,350M) + `CommercialPaper` ($7,979M) = **$98,657M** | 1 (reported, summed) | FY2025 10-K (all three tags, all as of 2025-09-27) | `LongTermDebt` ($90,678M) exists but is a combined current+noncurrent total — excluded to avoid double-counting the current portion. |
+| MSFT | `LongTermDebtNoncurrent` ($40,152M) + `LongTermDebtCurrent` ($2,999M) + `CommercialPaper` ($0) = **$43,151M** | 1 (reported, summed) | FY2025 10-K (all as of 2025-06-30) | Same `LongTermDebt` ($43,151M) combined-total trap confirmed here too — excluded for the same reason. |
+
+`CONCEPT_MAP["total_debt"]` now uses `"mode": "sum"`: `LongTermDebtNoncurrent`,
+`LongTermDebtCurrent`, `CommercialPaper`, `DebtCurrent`, `ShortTermBorrowings`
+(the last two as fallback-style alternates for companies that don't use the
+`LongTermDebtCurrent` name — not yet seen in AAPL/MSFT/JPM, kept from the
+original list). `LongTermDebt` is deliberately excluded, see above.
+
+JPM's debt figure is untouched by this fix (already resolved via the same
+now-summed concepts, all real components rather than a combined total) —
+the deposits-as-debt question for banks remains a separate, unresolved
+methodology question, not addressed here.
 
 ## `cash_and_interest_bearing_securities`
 
-**Status: not yet audited.** Current `CONCEPT_MAP` fallback list:
-`CashAndCashEquivalentsAtCarryingValue`, `CashCashEquivalentsAndShortTermInvestments`,
-`ShortTermInvestments`. Partial signal surfaced incidentally during the
-`non_compliant_income` recon: `CashAndCashEquivalentsAtCarryingValue` is
-current for AAPL/MSFT but **stale since 2018-12-31 for JPM** — JPM's live
-equivalent appears to be `CashAndDueFromBanks` (narrower) or
-`CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents` (broader,
-includes restricted cash), neither of which has been formally verified
-against JPM's face financials yet. Placeholder pending a dedicated audit
-pass.
+**Status: fixed for AAPL/MSFT — was silently capturing only cash,
+missing all interest-bearing securities.** Same root cause as
+`total_debt`: the original fallback list's first match
+(`CashAndCashEquivalentsAtCarryingValue`) short-circuited before reaching
+any securities tag, so the liquidity ratio was computed off cash alone.
+
+| Company | Tags summed | Tier | Verified against | Notes |
+|---|---|---|---|---|
+| AAPL | `CashAndCashEquivalentsAtCarryingValue` ($35,934M) + `MarketableSecuritiesCurrent` ($18,763M) + `MarketableSecuritiesNoncurrent` ($77,723M) = **$132,420M** | 1 (reported, summed) | FY2025 10-K (all as of 2025-09-27) | Clean — all three components from the same filing/date. |
+| MSFT | `CashAndCashEquivalentsAtCarryingValue` ($30,242M) + `ShortTermInvestments` ($64,323M) + `LongTermInvestments` ($15,405M) = **$109,970M** | 1 (reported, summed) | FY2025 10-K (all as of 2025-06-30) | **Differs from an earlier external cross-check (Gemini), which put this figure around $128,265M using `LongTermInvestments` ≈ $33,700M.** Verified directly against MSFT's raw company facts: $33,683M is real, but it's MSFT's **Q3 FY2026** balance (as of 2026-03-31) — three quarters *after* the FY2025 10-K everything else here is dated from. The correct, period-consistent value for a coherent as-of-one-date balance sheet snapshot is $15,405M (FY2025 10-K, as of 2025-06-30). Using the newer, mismatched-period figure would have quietly mixed two different reporting dates into a single ratio. **This is a concrete reminder that an external AI-generated cross-check is a trigger to investigate further, not a ground-truth value to copy directly** — the same lesson as the 33.33%-vs-30% tradability-threshold error caught earlier (see `DECISION_LOG.md`). |
+
+`CONCEPT_MAP["cash_and_interest_bearing_securities"]` now uses `"mode":
+"sum"`: `CashAndCashEquivalentsAtCarryingValue`, `MarketableSecuritiesCurrent`,
+`MarketableSecuritiesNoncurrent`, `ShortTermInvestments`, `LongTermInvestments`.
+`CashCashEquivalentsAndShortTermInvestments` is deliberately excluded — it's
+a combined cash+short-term-investments tag (MSFT reports it) that would
+double-count against the atomic components above.
+
+**A separate, un-actioned observation surfaced by this fix:** the
+engine's `_latest_entry()` helper prefers the most recent **10-K** entry
+over a more recent 10-Q whenever any 10-K entry exists at all for a
+concept — a reasonable default for duration/flow facts (you generally want
+a full fiscal year of revenue, not a partial quarter), but arguably wrong
+for instant/balance-sheet facts like `LongTermInvestments`, where a more
+recent quarterly snapshot is a *more current*, not less complete,
+data point. This wasn't changed as part of this fix (out of scope — the
+task here was the sum-vs-fallback bug, not the form-preference logic), but
+it's worth a dedicated look before this codebase leans further on
+balance-sheet figures.
+
+**JPM's cash/securities figure is untouched by this fix.** Its own,
+separate staleness issue remains unresolved:
+`CashAndCashEquivalentsAtCarryingValue` is **stale since 2018-12-31 for
+JPM** — JPM's live equivalent appears to be `CashAndDueFromBanks`
+(narrower) or `CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents`
+(broader, includes restricted cash), neither of which has been formally
+verified against JPM's face financials yet. Placeholder pending a
+dedicated audit pass.
 
 ## `accounts_receivable`
 
 **Status: not yet audited for non-financials.** Current `CONCEPT_MAP`
 fallback list: `AccountsReceivableNetCurrent`, `ReceivablesNetCurrent`. No
 verification pass run yet for AAPL/MSFT specifically.
+
+**AAPL — reported, not fixed, methodology question flagged:** the current
+tag (`AccountsReceivableNetCurrent`, $39,777M FY2025) captures only
+"Accounts receivable, net" — trade receivables owed by customers. AAPL
+separately reports `NontradeReceivablesCurrent` ($33,180M FY2025), its
+"Vendor non-trade receivables" line (amounts owed by manufacturing/supply
+partners, not customers) — confirmed to exist as its own real tag, not
+currently included anywhere. **This is deliberately left unchanged pending
+a decision, not treated as a bug**: whether AAOIFI's receivables ratio
+concept is meant to capture *all* amounts owed to the company (in which
+case non-trade receivables should be summed in, roughly doubling AAPL's
+reported receivables figure) or specifically *trade* receivables from
+customers (in which case the current tag is already correct) looks like a
+genuine methodology question, not a data-fetching gap — flagged here for a
+decision before any code change.
 
 **Depository institutions (banks): explicitly `not_applicable`, by design.**
 Banks don't report `AccountsReceivableNetCurrent`/`ReceivablesNetCurrent`

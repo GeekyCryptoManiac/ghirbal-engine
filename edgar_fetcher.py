@@ -53,19 +53,37 @@ FRED_OBSERVATIONS_URL = "https://api.stlouisfed.org/fred/series/observations"
 # concept list. Full research behind every entry here lives in
 # DATA_PROVENANCE.md.
 CONCEPT_MAP = {
+    # total_debt and cash_and_interest_bearing_securities use "mode": "sum"
+    # (see fetch_financial_data() below) rather than the fallback/first-
+    # match mode every other field uses -- AAOIFI's debt and liquidity
+    # ratios are maturity-agnostic: current AND non-current interest-
+    # bearing debt both count, same for cash AND all interest-bearing
+    # securities regardless of current/non-current classification. Each
+    # listed concept is resolved independently, then all non-None results
+    # are summed. Verified against AAPL/MSFT 10-Ks -- see DATA_PROVENANCE.md.
     "total_debt": {
         "concepts": [
-            "LongTermDebtNoncurrent", "LongTermDebt", "DebtCurrent",
-            "ShortTermBorrowings", "LongTermDebtCurrent",
+            "LongTermDebtNoncurrent", "LongTermDebtCurrent", "CommercialPaper",
+            "DebtCurrent", "ShortTermBorrowings",
         ],
-        "namespace": "us-gaap", "unit": "USD",
+        "namespace": "us-gaap", "unit": "USD", "mode": "sum",
+        # "LongTermDebt" is DELIBERATELY EXCLUDED: verified against both
+        # AAPL ($90,678M = $78,328M LongTermDebtNoncurrent + $12,350M
+        # LongTermDebtCurrent) and MSFT ($43,151M = $40,152M + $2,999M)
+        # that it's already the current+noncurrent combined total, not an
+        # additional distinct debt component. Summing it alongside its own
+        # components would double-count the current portion.
     },
     "cash_and_interest_bearing_securities": {
         "concepts": [
-            "CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsAndShortTermInvestments",
-            "ShortTermInvestments",
+            "CashAndCashEquivalentsAtCarryingValue", "MarketableSecuritiesCurrent",
+            "MarketableSecuritiesNoncurrent", "ShortTermInvestments", "LongTermInvestments",
         ],
-        "namespace": "us-gaap", "unit": "USD",
+        "namespace": "us-gaap", "unit": "USD", "mode": "sum",
+        # "CashCashEquivalentsAndShortTermInvestments" is DELIBERATELY
+        # EXCLUDED: it's a combined cash+short-term-investments tag (MSFT
+        # reports it), which would double-count against the atomic
+        # components listed above if summed alongside them.
     },
     "accounts_receivable": {
         "concepts": ["AccountsReceivableNetCurrent", "ReceivablesNetCurrent"],
@@ -362,7 +380,15 @@ def fetch_financial_data(ticker: str, ticker_cik_map: dict) -> "PartialFinancial
 
     raw = {}
     for field, cfg in CONCEPT_MAP.items():
-        raw[field] = _latest_value(facts, cfg["concepts"], namespace=cfg["namespace"], unit=cfg["unit"])
+        if cfg.get("mode") == "sum":
+            parts = [
+                _latest_value(facts, [concept], namespace=cfg["namespace"], unit=cfg["unit"])
+                for concept in cfg["concepts"]
+            ]
+            resolved = [p for p in parts if p is not None]
+            raw[field] = sum(resolved) if resolved else None
+        else:
+            raw[field] = _latest_value(facts, cfg["concepts"], namespace=cfg["namespace"], unit=cfg["unit"])
 
     raw["sic_code"] = sic_info.get("sic")
     raw["sic_description"] = sic_info.get("sic_description")
