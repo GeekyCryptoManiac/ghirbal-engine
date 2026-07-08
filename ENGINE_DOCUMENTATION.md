@@ -54,13 +54,20 @@ Naming these now, before they're forgotten under "it works":
    obvious cases (a labeled "bank" or "insurance" sector) — it will not
    catch a conglomerate with a small non-compliant subsidiary buried in
    its filings.
-5. **Illiquid assets is an approximation** (total assets minus fetched
-   liquid components), since there's no single reporting line for it.
+5. **Illiquid assets is an approximation**, and more generally, XBRL
+   tag-mapping reliability varies by field and by company — see
+   [DATA_PROVENANCE.md](DATA_PROVENANCE.md) for the field-by-field record of
+   what's been verified, what's estimated, and why.
 6. **US-only data coverage** right now (SEC EDGAR + Yahoo Finance). No
    Singapore/SGX data pipeline yet.
-7. **Unvalidated against live data.** The engine logic is proven offline
-   against hand-built reference numbers; the real fetchers have not yet
-   been run against actual EDGAR/Yahoo responses.
+7. **Validated against a small real-data set so far, with known gaps
+   documented rather than resolved.** AAPL, MSFT, and JPM have been run
+   against live SEC EDGAR data; this surfaced real tag-mapping gaps
+   (notably for `non_compliant_income` and `shares_outstanding`) that are
+   now tracked in [DATA_PROVENANCE.md](DATA_PROVENANCE.md), with the
+   reasoning behind how the engine handles them in
+   [DECISION_LOG.md](DECISION_LOG.md). The Phase 1 validation set (15–20
+   tickers per the development plan) has not yet been run in full.
 
 None of these are wrong to have shipped with — they're a reasonable v1 scope.
 The point of writing them down is so "should we add X" questions later have

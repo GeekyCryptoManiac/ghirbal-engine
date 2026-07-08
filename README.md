@@ -37,23 +37,22 @@ hardcoded — different Shariah boards interpret exact cutoffs (30% vs
 33%) differently, so tune these against your own AAOIFI research rather
 than trusting the defaults blindly.
 
-## What's proven vs. what needs your environment
+## What's proven vs. what's still being validated
 
-**Proven, right now, offline:** the engine logic itself. Run
+**Proven, offline:** the engine logic itself. Run
 `python test_screener_offline.py` — it screens four illustrative
 companies (clean tech co, conventional bank, debt-heavy energy co,
 cash-shell) against hand-entered reference figures and produces correct
 pass/fail/verdict/purification math for each. This validates the AAOIFI
 logic is implemented correctly.
 
-**Written but NOT executed here:** `edgar_fetcher.py`, `market_data.py`,
-and `run_screen.py`. This sandbox's network only allows a fixed list of
-package registries (pypi, npm, github) — it can't reach `data.sec.gov`
-or Yahoo Finance. The code is structured correctly against SEC EDGAR's
-documented API and yfinance's standard interface, but you need to run it
-somewhere with normal internet access (your own machine, Claude Code
-locally, a cloud function) to actually pull live data and find any real
-API quirks.
+**Validated against a small real-data set so far:** `edgar_fetcher.py` has
+been run against live SEC EDGAR data for AAPL, MSFT, and JPM. This
+surfaced real XBRL tag-mapping gaps — see
+[DATA_PROVENANCE.md](DATA_PROVENANCE.md) for exactly what's been verified
+per field, and [DECISION_LOG.md](DECISION_LOG.md) for how the engine
+handles the gaps it found. The full Phase 1 validation set (15–20 tickers,
+per `DEVELOPMENT_PLAN.md`) has not yet been run.
 
 ## To run it for real
 
@@ -70,11 +69,9 @@ reject requests with a 403.
 
 ## Known rough edges to expect on first real run
 
-- **XBRL tagging isn't perfectly standardized** across companies. The
-  concept fallback lists in `edgar_fetcher.py` cover common cases but
-  some companies (financials especially) use different tags entirely —
-  expect some `None` values on first pass, which is exactly the kind of
-  gap your manual-verification checklist approach was built for.
+- **XBRL tagging isn't perfectly standardized** across companies — see
+  [DATA_PROVENANCE.md](DATA_PROVENANCE.md) for the field-by-field record of
+  what's been verified so far.
 - **Illiquid assets is approximated** as total assets minus liquid
   components, since there's no single XBRL tag for it — reasonable as a
   first pass, worth spot-checking against a few 10-Ks by hand.

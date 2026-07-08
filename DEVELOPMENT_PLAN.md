@@ -228,9 +228,9 @@ contributions. Deliberately unplanned until Phases 1–7 are real.
 ---
 
 ## Cross-cutting practices (ongoing, not phase-specific)
-- Keep a dated decision log separate from this plan, recording major calls
-  (e.g. "US data first," "non-monetized pivot") and the reasoning behind
-  them.
+- Record major calls (e.g. "US data first," "non-monetized pivot") and the
+  reasoning behind them in [DECISION_LOG.md](DECISION_LOG.md), kept
+  separate from this plan.
 - Update `ENGINE_DOCUMENTATION.md` at the end of each phase so it reflects
   current reality.
 - Treat every "exit criteria" as a real gate, not a formality.

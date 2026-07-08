@@ -1,0 +1,135 @@
+# Shariah Methodology Notes
+
+This document is written for a Shariah-knowledgeable reviewer, not a
+software developer. It explains, in plain terms, how this engine handles
+one specific and important source of uncertainty — incomplete company
+financial disclosures — and where it currently falls short. It is meant to
+be the starting point for scholarly review of these specific choices, not a
+finished, self-certifying methodology statement.
+
+The technical detail behind everything summarized here lives in
+[DATA_PROVENANCE.md](DATA_PROVENANCE.md) (what data was checked, and
+against which company filings) and [DECISION_LOG.md](DECISION_LOG.md) (why
+each choice was made, in the order it was made). This document is the
+plain-language layer above both.
+
+---
+
+## 1. What "estimated" vs. "reported" means for a given verdict
+
+For every stock this engine screens, one of the inputs is **non-compliant
+income** — mainly interest income — which must be identified so that the
+correct proportion of any dividend received can be purified (donated) per
+AAOIFI Standard No. 21.
+
+Some companies report this figure clearly and directly in their financial
+filings. When they do, the engine uses that reported number as-is — this is
+labeled internally as **"Tier 1."**
+
+Many companies, however, do not report this figure at all, or stopped
+reporting it in a form the engine can find. In those cases, the engine
+**estimates** the figure from related information that *is* reported (for
+example, the size of a company's short-term securities holdings, which
+generate interest). This is labeled **"Tier 2"** or **"Tier 3"** depending on
+how indirect the estimate is. If no reasonable estimate is possible at all,
+the engine flags the result as **"Tier 4" — insufficient data** rather than
+guessing.
+
+**Why this distinction matters for interpreting a verdict:** a "compliant"
+result built on Tier 1 data reflects what the company actually disclosed. A
+"compliant" result built on Tier 2 or 3 data reflects the engine's estimate
+of what the company likely earned in non-compliant income, which carries
+more uncertainty than a disclosed figure. Neither is fabricated — the
+estimation methods are documented and, per the principle below, deliberately
+biased toward *not* understating non-compliance — but a reviewer evaluating
+whether the tool's verdicts are trustworthy should weight Tier 1 results
+differently from Tier 2/3 ones, and should know which tier produced any
+given verdict before relying on it for a real purification decision.
+
+## 2. Why a conservative-leaning estimate, and the reasoning behind that direction
+
+When the engine must estimate rather than use a reported figure, it is
+deliberately designed to **round toward treating more income as
+non-compliant, not less**, whenever there's genuine uncertainty about the
+true figure.
+
+The reasoning: the cost of being wrong is not symmetric.
+
+- If the engine **underestimates** non-compliant income, a user may
+  purify (donate) too little. The unpurified remainder is income that
+  Islamically should not have been retained — a real Shariah shortfall on
+  the user's part, caused by the tool's estimate, that the user has no way
+  of detecting since they trusted the figure the tool gave them.
+- If the engine **overestimates** non-compliant income, a user donates
+  more than was strictly necessary. This is a real cost — money leaves the
+  user's pocket that didn't strictly need to — but it is not a religious
+  failure. Excess charity is not sinful in the way retaining tainted income
+  is.
+
+Given that asymmetry, the engine treats "when genuinely unsure, estimate
+higher" as the safer default direction whenever a reported figure isn't
+available. This is a judgment call about how to handle uncertainty, not a
+claim that the estimate is accurate — a scholar reviewing this should feel
+free to challenge whether this is the right default, or whether a different
+convention (e.g., flagging for manual review more aggressively rather than
+estimating at all) would be more appropriate for a given use case.
+
+## 3. Explicitly named gaps NOT covered by the current estimate
+
+The engine's non-compliant-income estimation currently only accounts for
+interest/investment income visible through the specific data sources and
+tag types it checks. The following income types are **known to exist in
+principle for some companies** but are **not currently detected, estimated,
+or included in any tier** — meaning they are silently absent from the
+engine's non-compliant-income figure entirely, not conservatively estimated:
+
+- **Equity-method investment income** — income a company recognizes from
+  minority-stake investments in other entities, which may themselves hold
+  interest-bearing assets or engage in non-compliant activity. The engine
+  does not currently attempt to look through to what a given equity-method
+  investee actually does.
+- **Finance-lease interest income** — interest income embedded in
+  finance-lease arrangements a company is a lessor under. Where checked
+  during this project's research, this appeared as an *expense*-side tag
+  for the companies reviewed, but the possibility of a lessor-side
+  interest-income equivalent has not been ruled out for other companies.
+- **Interest embedded in blended "other income (expense), net" lines** —
+  some companies report interest/investment income only as one unlabeled
+  component inside a broader catch-all income-statement line, with no
+  separately disclosed breakdown. Where this blended line is the *only*
+  disclosure available, the engine either falls back to a lower estimation
+  tier using a different (balance-sheet-based) approach, or flags
+  insufficient data — it does not currently attempt to extract an interest
+  component from a blended figure.
+- **Related-party loan interest** — interest income a company earns on
+  loans made to related parties (e.g., officers, affiliates, joint
+  ventures), which is generally disclosed, if at all, only in footnotes
+  rather than structured, machine-readable data.
+
+**These are flagged here deliberately as known limitations requiring manual
+review, not gaps that should be assumed to be immaterial or silently
+absorbed into the automated figure.** A user or reviewer relying on this
+tool for a specific investment decision, particularly involving a company
+with material minority-stake holdings, lessor financing activity, or
+related-party lending, should treat the automated non-compliant-income
+figure as incomplete for that company and seek the underlying filing detail
+directly.
+
+## 4. Invitation for scholarly review
+
+This document exists specifically to invite correction. The choices
+described above — what counts as "conservative," whether overestimation is
+in fact the right default in every case, whether the four-tier system
+represents a reasonable line between "estimate" and "flag as unknown," and
+whether the named gaps in Section 3 are the right ones to prioritize
+closing first — were made by someone building the software, not by a
+Shariah scholar reviewing it.
+
+If you are reviewing this methodology and disagree with any specific
+choice — the tiering structure, the conservative-direction principle, the
+prioritization of gaps, or anything else — please open a GitHub Issue on
+this repository describing the concern. The goal of this project is to
+represent Shariah screening methodology accurately and defensibly, not to
+defend whatever the current implementation happens to do. Concrete
+disagreements, even ones that require rethinking a tier's approach
+entirely, are the most useful kind of feedback this document can receive.

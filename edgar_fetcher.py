@@ -33,7 +33,7 @@ from typing import Optional
 
 from screener import FinancialData
 
-USER_AGENT = "Fadhel HalalScreener Project (replace-with-your-email@example.com)"
+USER_AGENT = "Daffa Muhammad Daffa Ramadhan muhammaddaffaramadhan1189@gmail.com"
 HEADERS = {"User-Agent": USER_AGENT}
 
 TICKER_CIK_URL = "https://www.sec.gov/files/company_tickers.json"
