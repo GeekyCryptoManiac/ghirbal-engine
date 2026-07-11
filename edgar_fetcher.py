@@ -127,7 +127,7 @@ NON_COMPLIANT_INCOME_TIER1_CONCEPTS = [
 # interest income it likely generated, when no Tier 1 tag resolves.
 TIER2_SECURITIES_CONCEPTS = ["MarketableSecuritiesCurrent"]
 
-# Verbatim from SHARIAH_METHODOLOGY_NOTES.md Section 3 -- keep the two
+# Verbatim from SHARIAH_METHODOLOGY_NOTES.md Section 5 -- keep the two
 # files in sync if this wording ever changes.
 ESTIMATED_SCOPE_NOTE = (
     "This estimate covers only interest/investment income implied by a "
@@ -141,7 +141,7 @@ ESTIMATED_SCOPE_NOTE = (
     "one unlabeled component inside a broader catch-all line, with no "
     "separately disclosed breakdown). These are known gaps requiring "
     "manual review, not amounts silently absorbed into this figure -- see "
-    "SHARIAH_METHODOLOGY_NOTES.md Section 3."
+    "SHARIAH_METHODOLOGY_NOTES.md Section 5."
 )
 
 # Sector profiles: some CONCEPT_MAP assumptions (a single gross-revenue tag,

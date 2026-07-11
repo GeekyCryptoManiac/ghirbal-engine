@@ -65,7 +65,7 @@ purification percentage — this ratio is present as a screening gate in
 absence as a real gate was a genuine gap, not a stylistic choice.
 
 Because this ratio's numerator (non-compliant income) is sometimes a
-**reported** figure and sometimes an **estimated** one (see Section 2), the
+**reported** figure and sometimes an **estimated** one (see Section 3), the
 filter treats the two differently near the threshold:
 
 - **Reported figures are evaluated at face value** — PASS (≤5%) or FAIL
@@ -88,7 +88,7 @@ just above it. Symmetric bands around the threshold, rather than only
 flagging uncertainty on the "might actually fail" side, reflect that the
 estimate itself isn't precise in either direction, not just conservative in
 one direction (contrast this with the *conservative-direction* principle in
-Section 3, which applies to how the estimate is initially computed, not to
+Section 4, which applies to how the estimate is initially computed, not to
 how confidently a computed value should be trusted afterward).
 
 **This ±2-point band is a provisional starting value, not a rigorously
@@ -114,11 +114,86 @@ industry sources describing AAOIFI Standard 21 and Standard 59, not the
 primary AAOIFI standard text itself (which is paywalled/access-restricted).
 This is exactly the kind of claim that should be verified against the
 primary AAOIFI text, or by a Shariah reviewer with direct access to it,
-before being treated as final — see Section 5 below.
+before being treated as final — see Section 6 below.
 
 ---
 
-## 2. What "estimated" vs. "reported" means for a given verdict
+## 2. Core-prohibited vs. contested-category business activities
+
+The Business Activity filter treats prohibited sectors as **two tiers, not
+one flat list** — because the underlying scholarly and practitioner
+consensus behind them is not actually uniform, and presenting them as
+equally settled would misrepresent that.
+
+**Core prohibited** (conventional banking, conventional insurance, alcohol,
+gambling, adult entertainment, pork-related production): these rest on
+direct, high-consensus classical grounding — riba (interest) for banking,
+gharar (excessive uncertainty) for conventional insurance, and explicit
+textual prohibitions for alcohol, gambling, and pork. Every major
+Shariah-compliant screening methodology this project has reviewed (AAOIFI,
+DJIM, MSCI, Malaysia's SAC, FTSE — see `ENGINE_DOCUMENTATION.md` Section 3)
+excludes these outright, without meaningful disagreement on whether they
+belong on the list at all (only on the *thresholds* applied around them).
+A match here produces a confident `FAIL`.
+
+**Contested category** (weapons/defense, tobacco): real screening activity
+exists around both, but the treatment diverges materially across sources,
+and neither rests on the same direct textual grounding as the core list
+above:
+
+- **AAOIFI's own Standard 21 business-activity criteria, per the secondary
+  sources this project has reviewed, do not explicitly name weapons or
+  defense manufacturing** the way they explicitly name banking, insurance,
+  alcohol, and gambling. This is a claim about what secondary sources
+  *describe* AAOIFI as saying, not a direct reading of AAOIFI's primary
+  text (paywalled, as noted in Section 1) — flagged for the same
+  verification a Shariah reviewer should apply throughout this document.
+- **DJIM (Dow Jones Islamic Market)** is described in the sources reviewed
+  as applying a blanket exclusion to weapons/defense manufacturing —
+  treating it as a core exclusion, not a contested one, from DJIM's own
+  perspective.
+- **Zoya** (a widely-used consumer Shariah-screening app) is reported to
+  treat weapons/defense and tobacco as a **secondary or discouraged**
+  concern — surfaced to the user as a flag worth knowing about, rather
+  than an automatic disqualification the way conventional banking is.
+- **Tobacco** sits similarly: widely treated as impermissible in practice
+  across many screening services, but the reasoning commonly cited rests
+  more on general harm-avoidance principles (Islamic legal maxims around
+  avoiding harm to oneself and others) than the same direct riba/gharar-
+  style textual prohibition underlying the core list.
+
+In short: real practitioners and real screening tools disagree with each
+other on whether weapons/defense and tobacco belong in the same bucket as
+conventional banking — which is a genuinely different situation from the
+core list, where the disagreement is only ever about thresholds, never
+about whether the category belongs on the list.
+
+**What this means in the engine's output:** a company whose SIC code or
+Yahoo industry label matches the contested category (`weapons_and_defense`
+or `tobacco`) gets a `CONTESTED_CATEGORY` filter result, not `FAIL` — and
+the overall verdict routes to `QUESTIONABLE`, not `NON_COMPLIANT`, unless
+something else independently fails. This is a deliberate choice to
+**present the flag rather than resolve it** — the engine is not equipped
+to adjudicate a live disagreement between DJIM's blanket exclusion and
+Zoya's secondary-concern treatment, so it surfaces the classification (SIC
+code, description, and matched keyword) and leaves the compliance judgment
+to the user, exactly as a scholar or a user with a specific standard's
+requirements in mind would want to apply their own threshold here rather
+than have one silently assumed for them.
+
+**Real example surfaced during validation:** Boeing (BA) is a primarily
+civilian aircraft manufacturer (SIC 3721 "Aircraft," not one of the
+pure-play ordnance/missile SIC codes in `CORE_PROHIBITED_SIC`/
+`CONTESTED_CATEGORY_SIC` — see `DATA_PROVENANCE.md`), but Yahoo's industry
+label for it is `"aerospace & defense"`, which matches the contested
+`"defense"` keyword. The engine reports `CONTESTED_CATEGORY`, not `FAIL` —
+correctly reflecting that Boeing's defense segment is real and worth
+knowing about, without asserting a confident disqualification for a
+company whose business is predominantly civilian aviation.
+
+---
+
+## 3. What "estimated" vs. "reported" means for a given verdict
 
 For every stock this engine screens, one of the inputs is **non-compliant
 income** — mainly interest income — which must be identified so that the
@@ -149,7 +224,7 @@ whether the tool's verdicts are trustworthy should weight Tier 1 results
 differently from Tier 2/3 ones, and should know which tier produced any
 given verdict before relying on it for a real purification decision.
 
-## 3. Why a conservative-leaning estimate, and the reasoning behind that direction
+## 4. Why a conservative-leaning estimate, and the reasoning behind that direction
 
 When the engine must estimate rather than use a reported figure, it is
 deliberately designed to **round toward treating more income as
@@ -177,7 +252,7 @@ free to challenge whether this is the right default, or whether a different
 convention (e.g., flagging for manual review more aggressively rather than
 estimating at all) would be more appropriate for a given use case.
 
-## 4. Explicitly named gaps NOT covered by the current estimate
+## 5. Explicitly named gaps NOT covered by the current estimate
 
 The engine's non-compliant-income estimation currently only accounts for
 interest/investment income visible through the specific data sources and
@@ -218,13 +293,13 @@ related-party lending, should treat the automated non-compliant-income
 figure as incomplete for that company and seek the underlying filing detail
 directly.
 
-## 5. Invitation for scholarly review
+## 6. Invitation for scholarly review
 
 This document exists specifically to invite correction. The choices
 described above — what counts as "conservative," whether overestimation is
 in fact the right default in every case, whether the four-tier system
 represents a reasonable line between "estimate" and "flag as unknown," and
-whether the named gaps in Section 4 are the right ones to prioritize
+whether the named gaps in Section 5 are the right ones to prioritize
 closing first — were made by someone building the software, not by a
 Shariah scholar reviewing it.
 

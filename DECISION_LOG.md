@@ -7,6 +7,142 @@ for what's already settled. Newest entries at the top.
 
 ---
 
+## 2026-07-11 — Split weapons/defense and tobacco into a CONTESTED_CATEGORY tier, distinct from core prohibitions
+
+**Context.** The previous fix (SIC + keyword two-signal Business Activity)
+treated `weapons_and_defense` as just another entry in one flat prohibited
+list, alongside conventional banking, insurance, alcohol, and gambling.
+Further research into how different Shariah screening standards actually
+treat weapons/defense and tobacco found that treatment is genuinely
+divergent across sources in a way it isn't for the core list: the
+secondary sources reviewed describe AAOIFI's own Standard 21
+business-activity criteria as not explicitly naming weapons/defense the
+way they explicitly name banking/insurance/alcohol/gambling; DJIM is
+described as applying a blanket exclusion; Zoya is reported to treat
+weapons/defense and tobacco as a secondary/discouraged concern rather than
+an automatic disqualifier. Presenting a live, unsettled disagreement
+between screening tools as a confident `FAIL` — identical in kind to
+"this company is a conventional bank" — was overclaiming certainty the
+underlying sources don't actually support.
+
+**Decision.** Split Business Activity's auto-detection into two
+independent tiers instead of one flat prohibited list:
+
+- **CORE_PROHIBITED** (conventional banking, conventional insurance,
+  alcohol, gambling, adult entertainment, pork, conventional financial
+  services) — high scholarly consensus, direct classical grounding
+  (riba, gharar, explicit textual prohibitions). A match produces a
+  confident `FilterResult.FAIL`, same as before.
+- **CONTESTED_CATEGORY** (weapons/defense, tobacco) — real screening
+  activity exists, but treatment diverges materially across standards
+  with no equivalent direct textual grounding. A match produces a new,
+  distinct `FilterResult.CONTESTED_CATEGORY` — NOT a `FAIL`. The overall
+  verdict routes to `QUESTIONABLE` (same lane as `INSUFFICIENT_DATA` and
+  `LOW_CONFIDENCE`), never to `NON_COMPLIANT` on its own, unless some
+  other filter independently fails. Full reasoning and sourcing caveats
+  in `SHARIAH_METHODOLOGY_NOTES.md` Section 2.
+
+**Verified with a real test case, not just a synthetic one.** Boeing (BA)
+turned out to be exactly the scenario this tier was built for: its SIC
+code (3721, "Aircraft") isn't in either tier's SIC set — shared with
+purely civilian aircraft manufacturers — so it isn't caught by SIC at all.
+Its Yahoo industry label, `"aerospace & defense"`, matches the new
+contested-tier keyword `"defense"`, correctly producing
+`CONTESTED_CATEGORY` (verdict `QUESTIONABLE`) rather than a confident
+`FAIL` or a silent `PASS` — reflecting that Boeing's business is
+predominantly civilian aviation with a real, partial defense segment,
+not a company that should be either cleanly excluded or cleanly ignored
+on this basis.
+
+**Two housekeeping fixes caught and applied in the same pass, not
+originally in scope:** (1) `tobacco` had a keyword entry
+(`"tobacco": "tobacco"`) in the very first, pre-two-signal design
+(`market_data.py`'s original `PROHIBITED_SECTOR_KEYWORDS`), but was
+silently dropped during the SIC/keyword restructure — it's restored here,
+in the contested tier, with verified SIC codes (2100, 2111) added on top
+of the keyword. (2) `conventional_financial_services` (`"credit
+services"` keyword) was dropped the same way and is restored to the core
+tier.
+
+Confirmed no regression across all four offline test cases and no
+previously-clean ticker (NVDA, JNJ, GOOGL, META) newly flagged; STZ and
+MGM continue to correctly `FAIL` via the core tier (unaffected by this
+change, since they were never in the contested category); JPM/BAC/WFC
+continue to correctly `FAIL` via the core banking SIC mapping.
+
+---
+
+## 2026-07-11 — Business Activity redesigned as two independent signals (SIC + keyword)
+
+**This is a real correctness fix, not a robustness nicety.** An 18-ticker
+validation pass found that STZ (Constellation Brands, an actual alcohol
+producer) and MGM (MGM Resorts, an actual casino operator) both PASSED
+Business Activity under the old single-signal design — a hardcoded Yahoo
+keyword dict with exactly one phrase per category
+(`"beverages—wineries & distilleries"`, `"gambling"`). STZ's real Yahoo
+label, `"beverages - brewers"`, differed only by dash character
+(em-dash vs. plain hyphen) and word choice; MGM's, `"resorts & casinos"`,
+simply had no matching keyword for casinos at all. Both companies' overall
+verdicts only landed NON_COMPLIANT by coincidence, via an unrelated Debt
+Ratio failure — a cleaner-balance-sheet company in either prohibited
+sector would have been screened as COMPLIANT and shown to a user as
+halal, unambiguously wrong.
+
+**Fix:** Business Activity now checks two independent signals, either
+sufficient to FAIL: (1) the company's SIC code (already fetched via
+`get_sic_code()`, the same mechanism built for the depository-institution
+sector profile) against a verified `PROHIBITED_SIC_RANGES` mapping, and (2)
+a curated, normalized keyword list against Yahoo's sector/industry
+strings. Full mapping, sourcing, and every rejected candidate code/keyword
+(with the specific real company that would have been false-positived) is
+in `DATA_PROVENANCE.md`.
+
+**Verification surfaced several real SIC ambiguities worth remembering,
+not just STZ/MGM:**
+- SIC 2080 "Beverages" is shared by Coca-Cola/PepsiCo/Keurig Dr Pepper AND
+  Constellation Brands/Diageo — too generic to use for alcohol detection;
+  only 2082 "Malt Beverages" is safely alcohol-specific.
+- No dedicated gambling/casino SIC code exists at all — MGM, Las Vegas
+  Sands, Wynn, and Boyd Gaming all file under 7011 "Hotels & Motels,"
+  identical to ordinary hotel chains. Gambling detection relies entirely
+  on the keyword layer.
+- Diversified defense primes (RTX, General Dynamics) are NOT reliably
+  caught by SIC — they file under civilian-shared manufacturing codes
+  (aircraft engines, shipbuilding), not defense-specific ones. Only
+  relatively pure-play ordnance/missile/detection-systems makers
+  (Ruger, Lockheed Martin, Northrop Grumman) have unambiguous SIC codes.
+- "gaming" was considered and rejected as a gambling keyword — EA,
+  Take-Two, and Roblox (video game publishers) share Yahoo's "electronic
+  gaming & multimedia" label. "casino" was used instead, but this has its
+  own confirmed trade-off: Marriott Vacations and Hilton Grand Vacations
+  (pure timeshare, no gambling) share the identical "resorts & casinos"
+  Yahoo label with MGM/Wynn/LVS/Boyd and will also be incorrectly flagged.
+  Not in the validation set, so it didn't surface in that run, but it's a
+  real, known consequence, not swept under the rug.
+- Pork-specific food production and adult entertainment are confirmed not
+  separable at the SIC level at all (matches what was anticipated before
+  researching) — both remain keyword-only categories with no SIC signal.
+
+**Architectural side effect:** the keyword-matching logic that used to
+live in `market_data.py` (`PROHIBITED_SECTOR_KEYWORDS`) moved into
+`screener.py`, alongside the new SIC logic and the rest of the AAOIFI
+screening rules. `market_data.py` now only returns raw sector/industry
+strings; it doesn't classify anything itself. This keeps all Business
+Activity classification logic in one place instead of split across two
+files, and let the filter's detail text always surface the raw SIC code,
+description, and Yahoo industry string regardless of pass/fail, so a
+human reviewer can sanity-check the classification itself, not just trust
+the verdict.
+
+The pre-existing manual-override path (a caller supplying
+`involves_prohibited`/`prohibited_revenue_pct` directly, e.g.
+`test_screener_offline.py`'s hand-built illustrative companies) is
+unchanged and takes priority over the new auto-detection -- confirmed
+zero regressions across all four offline test cases and no previously-
+clean ticker (NVDA, COST, JNJ, GOOGL, META) newly flagged.
+
+---
+
 ## 2026-07-08 — AAOIFI Standard 21 was amended by Standard 59; three resulting decisions
 
 **Discovery.** Research into how AAOIFI Standard No. 21 has evolved found

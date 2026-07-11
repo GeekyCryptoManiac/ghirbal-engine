@@ -8,20 +8,23 @@ Run in an environment with normal internet access:
     python run_screen.py AAPL MSFT JPM XOM
 
 For each ticker it:
-  1. Looks up CIK, pulls XBRL fundamentals from SEC EDGAR
-  2. Pulls market cap + dividend/share from Yahoo Finance
-  3. Applies a first-pass business activity flag from sector/industry
-  4. Runs the AAOIFI screening engine
-  5. Prints the full breakdown
+  1. Looks up CIK, pulls XBRL fundamentals from SEC EDGAR (including SIC code)
+  2. Pulls market cap + dividend/share + raw sector/industry from Yahoo Finance
+  3. Runs the AAOIFI screening engine, which does its own SIC + keyword
+     business-activity detection (see screener.py PROHIBITED_SIC_RANGES /
+     PROHIBITED_KEYWORDS)
+  4. Prints the full breakdown
 
-Business activity is intentionally left partially manual: if
-`flagged_prohibited_sector` comes back set, that's treated as prohibited
-revenue >= 50% for the engine (a strong assumption -- worth confirming
-per company, not blindly trusting). If unset, prohibited_revenue_pct
-defaults to 0, which means genuinely mixed-activity companies (a tech
-company with a small conventional-lending arm, say) will slip through
-this first pass and need the manual review layer your research already
-calls for.
+Business activity auto-detection (SIC code + Yahoo sector/industry keyword
+match) is a first-pass signal, not a qualitative determination -- a
+company can still slip through if its SIC code and Yahoo label are both
+generic/ambiguous (see DATA_PROVENANCE.md for confirmed gaps: insurers,
+REITs, broker-dealers currently fall outside the depository-institution-
+style sector profiles). involves_prohibited/prohibited_revenue_pct are left
+at their defaults here (no incidental-revenue percentage can be auto-derived
+from public sector/industry labels) -- set them explicitly if you've done
+qualitative research finding a specific incidental-revenue percentage for a
+mixed-activity company.
 """
 
 import sys
@@ -51,11 +54,14 @@ def screen_ticker(ticker: str, ticker_cik_map: dict, screener: HalalScreener):
     )
 
     business_activity = BusinessActivity(
-        sector=market["flagged_prohibited_sector"] or market["sector_raw"] or "unclassified",
+        sector=market["sector_raw"] or "unclassified",
         primary_business=market["industry_raw"] or "unknown",
-        involves_prohibited=bool(market["flagged_prohibited_sector"]),
-        prohibited_revenue_pct=85.0 if market["flagged_prohibited_sector"] else 0.0,
-        notes="Auto-flagged from Yahoo sector/industry -- verify manually for mixed-activity companies.",
+        involves_prohibited=False,
+        prohibited_revenue_pct=0.0,
+        notes="Auto-flagged via SIC code + Yahoo sector/industry -- verify manually for mixed-activity companies.",
+        sic_code=edgar_raw.get("sic_code"),
+        sic_description=edgar_raw.get("sic_description"),
+        industry_raw=market["industry_raw"] or "",
     )
 
     company_name = edgar_raw.get("company_name") or market.get("company_name") or ticker

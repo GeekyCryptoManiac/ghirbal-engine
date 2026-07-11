@@ -34,6 +34,91 @@ than a silent false `0.0`.
 
 ---
 
+## Business Activity classification (SIC + keyword, two-signal)
+
+**Status: fixed — was single-signal (Yahoo keyword only) and missed two
+real prohibited-sector companies in an 18-ticker validation pass.**
+STZ (Constellation Brands, an alcohol producer) and MGM (MGM Resorts, a
+casino operator) both passed Business Activity — STZ's Yahoo label
+`"beverages - brewers"` didn't match the hardcoded
+`"beverages—wineries & distilleries"` (em-dash vs. plain hyphen), and
+MGM's `"resorts & casinos"` didn't match the only casino-related keyword,
+`"gambling"`. Both companies' overall verdicts only landed NON_COMPLIANT by
+coincidence (an unrelated Debt Ratio failure) — a cleaner-balance-sheet
+alcohol or gambling company would have passed entirely undetected.
+
+**Fix: SIC code (primary signal) + curated keyword list (secondary
+signal), either firing is sufficient to trigger its tier.** Every SIC code
+below was verified two ways: (1) confirmed present on SEC's official SIC
+reference (https://www.sec.gov/info/edgar/siccodes.htm), and (2) confirmed
+as the *actual* SIC code of at least one real company in that category —
+not assumed from the general SIC code's name alone.
+
+**As of a later revision, these signals also split into two tiers** — see
+[SHARIAH_METHODOLOGY_NOTES.md](SHARIAH_METHODOLOGY_NOTES.md) Section 2 for
+the full reasoning. `weapons_and_defense` moved out of the FAIL-producing
+core list into a separate `CONTESTED_CATEGORY` tier (produces
+`FilterResult.CONTESTED_CATEGORY`, routes the verdict to `QUESTIONABLE`,
+not `NON_COMPLIANT`), and `tobacco` was added to that same contested tier
+(it had a keyword entry in the very first, pre-two-signal design but was
+dropped by omission during the SIC/keyword restructure, and is restored
+here in the contested tier rather than the core one). A previously-dropped
+`conventional_financial_services` keyword (`"credit services"`) was also
+restored to the core tier during this pass, for the same reason.
+
+**CORE_PROHIBITED** (confident `FAIL` on a match):
+
+| Category | SIC codes included | Verified against | Codes considered and REJECTED (with reason) |
+|---|---|---|---|
+| `conventional_banking` | 6021, 6022, 6029, 6035, 6036 | JPM, BAC, WFC (all 6021) | — |
+| `conventional_insurance` | 6311, 6321, 6324, 6331, 6351, 6361, 6399, 6411 | PGR, BRK-B (both 6331) | 6411 (Insurance Agents, Brokers & Service) included but flagged as a boundary case — brokerage/distribution, not underwriting |
+| `alcohol` | 2082 (Malt Beverages) | SAM/Boston Beer | **2080 "Beverages" REJECTED**: Coca-Cola (KO), PepsiCo (PEP), Keurig Dr Pepper (KDP) all use 2080 too — it's generic, not alcohol-specific. STZ, BF-B (Brown-Forman), and DEO (Diageo) all resolve to 2080, not a dedicated wine/spirits code — SEC does not appear to assign a distinguishable wine/spirits SIC to any current registrant, so wine/spirits producers are only caught by the keyword layer, not SIC |
+| `gambling` | *(none)* | — | **7011 "Hotels & Motels" REJECTED**: MGM, LVS, WYNN, and BYD (Boyd Gaming) all resolve to 7011 — the same code ordinary non-gambling hotel chains use (Hyatt/H, Hilton/HLT are also 7011). No dedicated gambling/casino SIC code exists at all; detection relies entirely on the keyword layer |
+| `adult_entertainment` | *(none)* | — | Motion-picture/theater codes (7812, 7822, 7829, 7830, 7841) are generic, shared with mainstream studios/theaters — not separable at the SIC level |
+| `pork_products` | *(none)* | — | Meat-processing codes (2011 Meat Packing Plants, 2013 Sausages & Other Prepared Meat Products, 2015 Poultry Slaughtering and Processing) cover all meat/poultry types without distinguishing pork; verified directly against Smithfield Foods (SFD, the largest US pork producer, SIC 2011) and Hormel (HRL, beef/turkey/chicken as well as pork, also SIC 2011) sharing the identical code — not separable at the SIC level |
+| `conventional_financial_services` | *(none)* | — | No dedicated SIC code identified distinct from banks proper; relies on the `"credit services"` keyword only |
+
+**CONTESTED_CATEGORY** (produces `CONTESTED_CATEGORY`, not `FAIL` — routes
+to `QUESTIONABLE`, see `SHARIAH_METHODOLOGY_NOTES.md` Section 2 for why):
+
+| Category | SIC codes included | Verified against | Codes considered and REJECTED (with reason) |
+|---|---|---|---|
+| `weapons_and_defense` | 3480, 3760, 3812 | RGR/Sturm Ruger (3480), LMT/Lockheed Martin (3760), NOC/Northrop Grumman (3812) | **3724 "Aircraft Engines" and 3730 "Ship & Boat Building" REJECTED**: RTX (Raytheon Technologies) uses 3724, General Dynamics (GD) uses 3730 — both codes shared with purely civilian manufacturers, so diversified defense primes are NOT reliably caught by SIC at all. Boeing (BA) uses 3721 "Aircraft" — also excluded, also shared with civilian aerospace |
+| `tobacco` | 2100 (Tobacco Products), 2111 (Cigarettes) | PM, MO, BTI (all 2111); TPB/Turning Point Brands (2100) | Universal Corp (UVV, leaf tobacco merchant) checked and found to use SIC 5150 "Wholesale-Farm Product Raw Materials" instead — too generic/shared with non-tobacco agricultural wholesalers to include |
+
+**Confirmed via this restructure that Boeing (BA, SIC 3721 "Aircraft") is
+correctly NOT caught by SIC in either tier** — its Yahoo label,
+`"aerospace & defense"`, is what catches it, via the contested-tier
+keyword `"defense"`. Result: `CONTESTED_CATEGORY`, routing BA's overall
+verdict to `QUESTIONABLE` — not a confident `FAIL`, reflecting that
+Boeing's business is predominantly civilian aviation with a real but
+partial defense segment, exactly the kind of case this tier exists for.
+
+**Keyword layer**: normalized (lowercase, dashes/underscores/punctuation
+stripped) so an em-dash vs. plain-hyphen mismatch like the original STZ
+miss can't recur. `"gaming"` was considered for the gambling category and
+**explicitly rejected**: EA, Take-Two (TTWO), and Roblox (RBLX) — all video
+game publishers, not gambling — share Yahoo's `"electronic gaming &
+multimedia"` label, which contains `"gaming"` as a substring. `"casino"` is
+more precise and fixes MGM's actual label without that false-positive risk.
+
+**Known trade-off, not hidden:** Yahoo's `"resorts & casinos"` label is
+shared at the industry-bucket level, not per-company. Marriott Vacations
+(VAC, SIC 6531) and Hilton Grand Vacations (HGV, SIC 7000) — pure timeshare
+companies with no casino operations — use the identical Yahoo label as
+MGM/WYNN/LVS/BYD, so they will also match `"casino"` and FAIL Business
+Activity incorrectly. Neither ticker was in the 18-ticker validation set,
+so this doesn't show up there, but it's a real, confirmed consequence of
+the fix, discovered while verifying the "casino" keyword rather than
+assumed — SIC doesn't help distinguish them either (VAC/HGV's SIC codes
+aren't in the gambling set, which is empty regardless).
+
+**Filter output now always includes raw SIC code, SIC description, and raw
+Yahoo industry string** in the Business Activity detail text, pass or
+fail, so results can be sanity-checked against the classification itself.
+
+---
+
 ## `shares_outstanding`
 
 **Status: fixed.** The original `CONCEPT_MAP` looked for
